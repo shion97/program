@@ -46,13 +46,17 @@ $$
 g_\sigma=(C_\sigma^{\mathrm{vir}})^\dagger\Gamma_\sigma.
 $$
 
-占有・非占有部分の回転パラメータを $\kappa_\sigma=-\eta g_\sigma$ とし、
+各スピンの占有部分空間を Grassmann 多様体上の点として扱い、二つの空間の直積上で L-BFGS 法を適用する。Frobenius 内積に対するエネルギー勾配は $G_\sigma=2g_\sigma$ である。直近の採択ステップと勾配差から二重ループ再帰で探索方向 $p=-H G$ を求める。$H$ は逆 Hessian の近似で、保存した履歴が空のときは単位行列を用いる。
+
+刻み幅 $\eta$ と探索方向から回転パラメータを $\kappa_\sigma=\eta p_\sigma$ とし、
 
 $$
 \mathcal C_\sigma^{\mathrm{new}}=\mathcal C_\sigma
 \exp\begin{pmatrix}0&-\kappa_\sigma^\dagger\\\kappa_\sigma&0\end{pmatrix}
 $$
 
-で規格直交性を保つ。各採択ステップで $\max_\sigma\lVert\mathcal C_\sigma^\dagger\mathcal C_\sigma-I\rVert_F$ を記録する。勾配の定義に対応する初期方向微分は $-2\sum_\sigma\lVert g_\sigma\rVert_F^2$ であり、この係数を使った Armijo 条件を満たすまで刻み幅を縮める。予測減少量がエネルギー計算の丸め誤差の範囲に入る場合は、エネルギー差が同じ範囲にあり、勾配ノルムが減少するか収束閾値に達したステップも採択する。収束には両スピンの Frobenius ノルムの最大値と直前のエネルギー差が、それぞれの閾値を満たすことを要求する。最急降下法で得られるのは選んだ初期軌道に依存する停留解である。
+で規格直交性を保つ。この測地線に沿って占有軌道と非占有軌道の基底を共に回転させると、接ベクトルの行列表現を保つことが平行移動に相当する。したがって移動先の接空間では、採択ステップを $s=\eta p$、勾配差を $y=G_{\mathrm{new}}-G$ として計算できる。内積 $\langle s,y\rangle$ が有限の正数の場合に限り履歴に加える。探索方向が数値的に降下方向でなくなった場合は履歴を破棄して負の勾配を用いる。[Grassmann 多様体上の平行移動（Edelman ほか）](https://math.mit.edu/~edelman/publications/geometry_of_algorithms.pdf#page=13) [L-BFGS の再帰（Nocedal）](https://courses.grainger.illinois.edu/ece544na/fa2014/nocedal80.pdf#page=7)
+
+初期方向微分 $\sum_\sigma\langle G_\sigma,p_\sigma\rangle_F$ を用いた Armijo 条件を満たすまで刻み幅を縮める。予測減少量が丸め誤差の範囲に入る場合は、エネルギー差が同じ範囲にあり、勾配ノルムが減少するか収束閾値に達したステップも採択する。各採択ステップで $\max_\sigma\lVert\mathcal C_\sigma^\dagger\mathcal C_\sigma-I\rVert_F$ を記録する。収束には $\max_\sigma\lVert g_\sigma\rVert_F$ と直前のエネルギー差がそれぞれの閾値を満たすことを要求する。収束先は初期軌道に依存する。
 
 数式の導出は [完全スピン射影 VAP](completed_spin_projection_VAP.md)、実行設定と出力の説明は [パラメータマニュアル](parameters.md) を参照。

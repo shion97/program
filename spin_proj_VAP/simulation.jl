@@ -14,13 +14,14 @@ random_seed = 1234
 output_root = joinpath(@__DIR__, "outputs")
 
 const VAP_SETTINGS = (
-    initial_step=0.1,
+    initial_step=1.0,
     min_step=1e-12,
     backtrack_factor=0.5,
     armijo_constant=1e-4,
     gradient_tol=1e-8,
     energy_tol=1e-10,
     maxiter=10_000,
+    memory=10,
 )
 
 const ENERGY_ROUNDOFF_ULPS = 8
@@ -35,14 +36,39 @@ end
 gradient_norm(result) = max(norm(result.gradient_up), norm(result.gradient_down))
 orthogonality_error(up, down) = max(norm(up' * up - I), norm(down' * down - I))
 
+function lbfgs_direction(gradient, corrections)
+    isempty(corrections) && return -gradient
+    direction = copy(gradient)
+    coefficients = zeros(eltype(gradient), length(corrections))
+    for index in reverse(eachindex(corrections))
+        displacement, gradient_change, curvature = corrections[index]
+        coefficients[index] = dot(displacement, direction) / curvature
+        direction .-= coefficients[index] .* gradient_change
+    end
+    _, latest_gradient_change, latest_curvature = last(corrections)
+    direction .*= latest_curvature / sum(abs2, latest_gradient_change)
+    for index in eachindex(corrections)
+        displacement, gradient_change, curvature = corrections[index]
+        coefficient = dot(gradient_change, direction) / curvature
+        direction .+= (coefficients[index] - coefficient) .* displacement
+    end
+    return -direction
+end
+
 function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interaction, rule, settings)
+    memory = hasproperty(settings, :memory) ? settings.memory : VAP_SETTINGS.memory
     0 < settings.min_step <= settings.initial_step < Inf &&
         0 < settings.backtrack_factor < 1 && 0 < settings.armijo_constant < 1 &&
         0 < settings.gradient_tol < Inf && 0 < settings.energy_tol < Inf &&
-        settings.maxiter isa Integer && settings.maxiter >= 1 ||
+        settings.maxiter isa Integer && settings.maxiter >= 1 &&
+        memory isa Integer && memory >= 1 ||
         throw(ArgumentError("VAP_SETTINGS の値を確認してください"))
 
     current = evaluate_projection(orbitals_up, orbitals_down, noccupied, hopping, interaction, rule; gradient=true)
+    gradient = 2 .* hcat(current.gradient_up, current.gradient_down)
+    corrections = Tuple{typeof(gradient), typeof(gradient), eltype(gradient)}[]
+    up_columns = 1:noccupied
+    down_columns = noccupied+1:2noccupied
     @views initial_spin_squared = spin_squared(orbitals_up[:, 1:noccupied], orbitals_down[:, 1:noccupied])
     initial_projection = (; current.energy, current.E_kin, current.E_int, current.singlet_weight,
                            intrinsic_spin_squared=initial_spin_squared)
@@ -58,13 +84,20 @@ function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interactio
         end
         iteration == settings.maxiter && break
 
-        slope_magnitude = 2 * (sum(abs2, current.gradient_up) + sum(abs2, current.gradient_down))
+        direction = lbfgs_direction(gradient, corrections)
+        slope_magnitude = -dot(gradient, direction)
+        if !(0 < slope_magnitude < Inf)
+            empty!(corrections)
+            direction = -gradient
+            slope_magnitude = sum(abs2, gradient)
+        end
         roundoff = ENERGY_ROUNDOFF_ULPS * eps(max(1.0, abs(current.E_kin) + abs(current.E_int)))
         step = settings.initial_step
         accepted = false
         while step >= settings.min_step
-            trial_up = rotate_basis(orbitals_up, -step .* current.gradient_up)
-            trial_down = rotate_basis(orbitals_down, -step .* current.gradient_down)
+            displacement = step .* direction
+            @views trial_up = rotate_basis(orbitals_up, displacement[:, up_columns])
+            @views trial_down = rotate_basis(orbitals_down, displacement[:, down_columns])
             trial = evaluate_projection(trial_up, trial_down, noccupied, hopping, interaction, rule; gradient=true)
             delta_energy = trial.energy - current.energy
             trial_norm = gradient_norm(trial)
@@ -74,10 +107,19 @@ function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interactio
             near_precision = predicted_decrease <= roundoff && abs(delta_energy) <= roundoff &&
                              (trial_norm < current_norm || trial_norm < settings.gradient_tol)
             if armijo || near_precision
+                trial_gradient = 2 .* hcat(trial.gradient_up, trial.gradient_down)
+                # 共に回転する基底では測地線に沿う平行移動で接ベクトルの成分が変わらない。
+                gradient_change = trial_gradient - gradient
+                curvature = dot(displacement, gradient_change)
+                if 0 < curvature < Inf
+                    length(corrections) == memory && popfirst!(corrections)
+                    push!(corrections, (displacement, gradient_change, curvature))
+                end
                 push!(history, (iteration=iteration+1, energy=trial.energy, delta_energy=delta_energy,
                                 gradient_norm=trial_norm, step=step,
                                 orthogonality_error=orthogonality_error(trial_up, trial_down)))
                 orbitals_up, orbitals_down, current = trial_up, trial_down, trial
+                gradient = trial_gradient
                 accepted = true
                 break
             end

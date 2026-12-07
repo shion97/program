@@ -48,13 +48,14 @@ julia --startup-file=no simulation.jl
 | `orbital_input_dir` | `nothing` | `:load_orbitals` で読む `orbitals_up.csv`、`orbitals_down.csv` のあるフォルダ。各行列は $L\times L$ で、占有軌道を先頭列に並べる。 |
 | `random_seed` | `1234` | `:random` の乱数シード。 |
 | `output_root` | スクリプトと同じ場所の `outputs` | 計算ごとの出力フォルダを作る場所。 |
-| `VAP_SETTINGS.initial_step` | `0.1` | Armijo 直線探索の開始刻み幅。 |
+| `VAP_SETTINGS.initial_step` | `1.0` | L-BFGS 方向に沿った Armijo 直線探索の開始刻み幅。 |
 | `VAP_SETTINGS.min_step` | `1e-12` | 許容する最小の刻み幅。開始刻み幅以下の正数。 |
 | `VAP_SETTINGS.backtrack_factor` | `0.5` | 直線探索で刻み幅を縮める係数。0 と 1 の間。 |
 | `VAP_SETTINGS.armijo_constant` | `1e-4` | Armijo 条件で要求する減少量の係数。0 と 1 の間。 |
 | `VAP_SETTINGS.gradient_tol` | `1e-8` | 両スピンの勾配の Frobenius ノルムの最大値に対する収束閾値。 |
 | `VAP_SETTINGS.energy_tol` | `1e-10` | 直前の採択ステップの全エネルギー差に対する収束閾値。 |
 | `VAP_SETTINGS.maxiter` | `10_000` | VAP の最大更新回数。 |
+| `VAP_SETTINGS.memory` | `10` | L-BFGS で保持する採択ステップと勾配差の組数。正の整数。 |
 
 ## `simulation.jl` の出力
 

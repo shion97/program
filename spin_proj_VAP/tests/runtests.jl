@@ -129,3 +129,13 @@ end
         @test exact - 1e-12 <= result.projected.energy <= result.initial_projection.energy
     end
 end
+
+@testset "50 サイト OBC の VAP は最急降下法より少ない更新で同じエネルギーに収束する" begin
+    # 最急降下法版 (5479b87) の既定条件での収束値と採択更新回数。
+    reference_energy = -23.707256908519014
+    steepest_descent_iterations = 45
+    settings = merge(SpinProjectionVAP.VAP_SETTINGS, (; maxiter=steepest_descent_iterations-1))
+    result = simulate(; vap_settings=settings)
+    @test result.status === :converged
+    @test result.projected.energy ≈ reference_energy atol=settings.energy_tol rtol=0
+end
