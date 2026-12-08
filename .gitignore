@@ -4,8 +4,8 @@ seminar1/
 seminar2/
 seminar3-4/
 seminar5/
-test/
-AGENTS.md
+*/test/
+!/spin_proj_VAP/test/
 UHF/report/_work
 UHF_soliton_BC
 /UHF_soliton_BC_compare/

@@ -1,0 +1,54 @@
+nsites = 50
+nup = 25
+ndown = 25
+hopping = 1.0
+interaction = 4.0
+boundary_condition = "OBC"
+mode = :VAP
+method = :linear_system
+points = :auto
+orbital_source = :uhf
+orbital_directory = nothing
+seed = 1234
+density_mode = :manual
+density_amplitude = 0.2
+density_csv = "results_vault/反強磁性/density_checkpoint.csv"
+flipped_sites = nothing
+uhf_mixing = 0.25
+uhf_tol = 1.0e-8
+uhf_maxiter = 10000
+vap_settings = (initial_step = 1.0, min_step = 1.0e-12, backtrack_factor = 0.5, armijo_constant = 0.0001, gradient_tol = 1.0e-8, energy_tol = 1.0e-10, maxiter = 10000, memory = 10)
+status = :converged
+
+[UHF]
+energy = -23.01307070372055
+E_kin = -43.11071268975617
+E_int = 20.09764198603562
+iterations = 100
+density_residual = 3.214628452319346e-9
+reference_energy = -23.01307070372055
+delta_E = 0.0
+delta_E_kin = 0.0
+delta_E_int = 0.0
+
+[PAV]
+energy = -23.702545032569546
+E_kin = -44.42194154252306
+E_int = 20.719396509953512
+singlet_weight = 0.06214314370950314
+intrinsic_spin_squared = 15.394193630137037
+delta_E_projection = -0.6894743288489948
+
+[VAP]
+energy = -23.707256908519017
+E_kin = -44.00783596880805
+E_int = 20.300579060289035
+projection_points = 13
+S_max = 25
+singlet_weight = 0.06146871398544055
+log_singlet_weight = -2.7892269492932824
+spin_squared = 9.992007221626409e-16
+intrinsic_spin_squared = 15.569465891949054
+iterations = 9
+gradient_norm = 6.252884308897332e-9
+delta_E_optimization = -0.004711875949471533

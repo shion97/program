@@ -13,7 +13,7 @@ vap_optimizer = :lbfgs                   # :lbfgs, :steepest_descent
 initial_orbitals = :uhf                  # :uhf, :random, :load_orbitals
 orbital_input_dir = nothing              # :load_orbitals の入力フォルダ
 random_seed = 1234
-output_root = joinpath(@__DIR__, "results_vault")
+output_root = joinpath(@__DIR__, "results_vault") # 生成物の出力先
 
 const VAP_SETTINGS = (
     initial_step=1.0,

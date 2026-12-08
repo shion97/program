@@ -81,6 +81,18 @@ end
     end
 end
 
+@testset "UHF の密度読込には入力 CSV を指定する" begin
+    params = (; nsites=2, nup=1, ndown=1, mode=:UHF, density_mode=:load, interaction=0.0)
+    @test_throws ArgumentError("density_csv に初期密度 CSV のパスを指定してください") simulate(; params...)
+    mktempdir() do directory
+        checkpoint = joinpath(directory, "density.csv")
+        write(checkpoint, "site,n_up,n_down\n1,0.5,0.5\n2,0.5,0.5\n")
+        result = simulate(; params..., density_csv=checkpoint)
+        @test result.status === :converged
+        @test result.uhf.energy ≈ -2.0
+    end
+end
+
 @testset "解析的な軌道勾配は射影エネルギーの方向微分と一致する" begin
     nsites, noccupied = 6, 3
     rng = MersenneTwister(24)

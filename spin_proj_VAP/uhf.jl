@@ -15,7 +15,7 @@ boundary = "OBC"      # "PBC": 周期的境界条件、"OBC": 開放境界条件
 initial_mode = :manual  # :manual か :load を選ぶ
 initial_density_amplitude = 0.2
 flip_sites = nothing    # ドメインウォールを入れるときは例として 3:6
-input_csv = joinpath(@__DIR__, "inputs", "density_checkpoint.csv")
+input_csv = nothing
 
 # 計算の設定
 mixing = 0.25   # 密度混合割合
@@ -49,6 +49,8 @@ end
 function initial_densities(nsites, nup, ndown; mode, amplitude, density_csv, flipped_sites=nothing)
     if mode == :load
         flipped_sites === nothing || throw(ArgumentError("flip_sites は :manual で指定してください"))
+        density_csv isa AbstractString && !isempty(strip(density_csv)) ||
+            throw(ArgumentError("density_csv に初期密度 CSV のパスを指定してください"))
         return load_density(abspath(density_csv), nsites)
     end
     mode == :manual || throw(ArgumentError("initial_mode は :manual または :load にしてください"))
