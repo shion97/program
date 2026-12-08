@@ -46,17 +46,41 @@ $$
 g_\sigma=(C_\sigma^{\mathrm{vir}})^\dagger\Gamma_\sigma.
 $$
 
-各スピンの占有部分空間を Grassmann 多様体上の点として扱い、二つの空間の直積上で L-BFGS 法を適用する。Frobenius 内積に対するエネルギー勾配は $G_\sigma=2g_\sigma$ である。直近の採択ステップと勾配差から二重ループ再帰で探索方向 $p=-H G$ を求める。$H$ は逆 Hessian の近似で、保存した履歴が空のときは単位行列を用いる。
+### L-BFGS による探索方向
 
-刻み幅 $\eta$ と探索方向から回転パラメータを $\kappa_\sigma=\eta p_\sigma$ とし、
+VAP が変分最適化するのは、上下スピンそれぞれの占有部分空間である。占有軌道同士の回転でスレーター行列式は全体の位相を除いて変わらないため、占有・非占有軌道を混ぜる回転を変分変数に取る。数学的には、二つの Grassmann 多様体の直積上で射影エネルギー $E_0$ を最小化する。
+
+ブラとケットの両方が軌道に依存するため、実数軌道での方向微分は $\mathrm dE_0=2\sum_\sigma\langle g_\sigma,\mathrm d\kappa_\sigma\rangle_F$ になる。`optimize_vap` は $G_\sigma=2g_\sigma$ を上下スピンの順に横に連結し、$G=[G_\uparrow\ G_\downarrow]$ として扱う。連結行列の Frobenius 内積は両スピンの内積の和になるので、両方の探索方向をまとめて求められる。
+
+軌道をどれだけ動かしたかを表す $s_i$ と、その更新で勾配がどれだけ変わったかを表す $y_i$ の組から、エネルギーの局所的な曲率を推定する。`lbfgs_direction` はこれらの組を使って逆 Hessian 近似 $H$ と勾配の積 $HG$ を計算する。逆 Hessian 行列の作用は次の二重ループ再帰で求める。[L-BFGS の再帰（Nocedal）](https://courses.grainger.illinois.edu/ece544na/fa2014/nocedal80.pdf#page=7)
+
+1. $z=G$ とし、保存した組を新しい順にたどる。$c_i=\langle s_i,y_i\rangle_F$ とおき、$\alpha_i=\langle s_i,z\rangle_F/c_i$ を保存して $z\leftarrow z-\alpha_i y_i$ とする。
+2. 最新の組を $(s_j,y_j)$ とし、$z\leftarrow(c_j/\lVert y_j\rVert_F^2)z$ とする。この係数が初期逆 Hessian 近似のスケールになる。
+3. 保存した組を古い順にたどる。$\beta_i=\langle y_i,z\rangle_F/c_i$ として $z\leftarrow z+(\alpha_i-\beta_i)s_i$ と更新する。最後の $z=HG$ の符号を反転し、探索方向 $p=-z$ を得る。
+
+初回など履歴が空のときは $p=-G$ とする。履歴から求めた方向の $-\langle G,p\rangle_F$ が有限の正数にならない場合は、履歴を消去して $p=-G$ に戻す。
+
+### 軌道回転と直線探索
+
+`optimize_vap` は刻み幅 $\eta$ を探索方向に掛け、上下スピンの回転パラメータ $\kappa_\sigma=\eta p_\sigma$ に分ける。`rotate_basis` は各スピンの完全軌道基底 $\mathcal C_\sigma=[C_\sigma^{\mathrm{occ}}\ C_\sigma^{\mathrm{vir}}]$ を更新する。
 
 $$
 \mathcal C_\sigma^{\mathrm{new}}=\mathcal C_\sigma
 \exp\begin{pmatrix}0&-\kappa_\sigma^\dagger\\\kappa_\sigma&0\end{pmatrix}
 $$
 
-で規格直交性を保つ。この測地線に沿って占有軌道と非占有軌道の基底を共に回転させると、接ベクトルの行列表現を保つことが平行移動に相当する。したがって移動先の接空間では、採択ステップを $s=\eta p$、勾配差を $y=G_{\mathrm{new}}-G$ として計算できる。内積 $\langle s,y\rangle$ が有限の正数の場合に限り履歴に加える。探索方向が数値的に降下方向でなくなった場合は履歴を破棄して負の勾配を用いる。[Grassmann 多様体上の平行移動（Edelman ほか）](https://math.mit.edu/~edelman/publications/geometry_of_algorithms.pdf#page=13) [L-BFGS の再帰（Nocedal）](https://courses.grainger.illinois.edu/ece544na/fa2014/nocedal80.pdf#page=7)
+指数の中の行列は反対称なので、行列指数は直交行列になる。したがって回転後の基底も規格直交性を保つ。
 
-初期方向微分 $\sum_\sigma\langle G_\sigma,p_\sigma\rangle_F$ を用いた Armijo 条件を満たすまで刻み幅を縮める。予測減少量が丸め誤差の範囲に入る場合は、エネルギー差が同じ範囲にあり、勾配ノルムが減少するか収束閾値に達したステップも採択する。各採択ステップで $\max_\sigma\lVert\mathcal C_\sigma^\dagger\mathcal C_\sigma-I\rVert_F$ を記録する。収束には $\max_\sigma\lVert g_\sigma\rVert_F$ と直前のエネルギー差がそれぞれの閾値を満たすことを要求する。収束先は初期軌道に依存する。
+各反復では既定値 $\eta=1$ から試し、試行軌道で射影エネルギーと勾配を評価する。エネルギー差 $\Delta E=E_{\mathrm{trial}}-E_0$ が Armijo 条件 $\Delta E\le c_{\mathrm A}\eta\langle G,p\rangle_F$（既定値 $c_{\mathrm A}=10^{-4}$）を満たせば採択する。予測減少量 $-\eta\langle G,p\rangle_F$ と $|\Delta E|$ がともに丸め誤差の許容範囲内なら、勾配ノルムが減少するか収束閾値を下回った試行も採択する。採択できなければ $\eta$ を半分にして再試行し、$10^{-12}$ を下回ると `:line_search_failed` で終了する。これらの値は `VAP_SETTINGS` で設定できる。
+
+### 曲率履歴の更新と収束判定
+
+回転前後の勾配は、異なる占有部分空間の接空間に属する。行列指数が与える測地線に沿って占有・非占有基底を共に回転させると、接ベクトルを平行移動しても回転後の基底での成分は同じになる。そのため、採択後の基底で $s=\eta p$、$y=G_{\mathrm{new}}-G$ をそれぞれ配列の積と差で求められる。[Grassmann 多様体上の平行移動（Edelman ほか）](https://math.mit.edu/~edelman/publications/geometry_of_algorithms.pdf#page=13)
+
+$\langle s,y\rangle_F$ が有限の正数なら、その組を曲率履歴に加える。正の曲率条件は逆 Hessian 近似の正定値性を保つために使う。履歴は既定で最大 10 組で、新しい組を追加して上限を超えるときは最も古い組を取り除く。
+
+採択ごとに全エネルギー、エネルギー差、$\max_\sigma\lVert g_\sigma\rVert_F$、刻み幅、規格直交誤差 $\max_\sigma\lVert\mathcal C_\sigma^\dagger\mathcal C_\sigma-I\rVert_F$ を記録する。既定の収束条件は $\max_\sigma\lVert g_\sigma\rVert_F<10^{-8}$ かつ $|\Delta E|\le 10^{-10}$。初期状態も同じ条件で判定し、その時点の $\Delta E$ はゼロとして扱う。最大更新回数までに条件を満たさなければ `:max_iterations` で終了する。収束先は初期軌道に依存する。
+
+既定の 50 サイト OBC の計算では、最初の更新で $\eta=0.25$ を採択し、2 回目から 9 回目までは $\eta=1$ を採択した。9 回目の勾配ノルムは約 $6.25\times10^{-9}$ だった。[最急降下法とのエネルギー比較](energy_comparison.md)
 
 数式の導出は [完全スピン射影 VAP](completed_spin_projection_VAP.md)、実行設定と出力の説明は [パラメータマニュアル](parameters.md) を参照。

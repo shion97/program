@@ -3,10 +3,12 @@
 このフォルダをカレントディレクトリにして実行する。
 
 ```powershell
-julia --startup-file=no simulation.jl
+julia --startup-file=no simulation.jl <dir_name> <algorithm>
 ```
 
-物理パラメータと SCF の設定は [uhf.jl](../uhf.jl) の冒頭、射影・最適化・出力の設定は [simulation.jl](../simulation.jl) の冒頭で変更する。既定値は 50 サイト、半充填、OBC、$t=1,\ U=4$ の VAP 計算。[射影の計算ルーチン](../projection_kernels.jl) と初期密度 CSV はこのディレクトリ内にあり、図の出力には Julia の `Plots` を使用する。
+`<dir_name>`は生成物の保存先のディレクトリ名。省略すると`VAP_OBC`のように決定される。`<algorithm>`は勾配計算に用いる最適化手法であり、現在は`steepest_descent`(最急降下法)、もしくは`lbfgs`(L-BFGS)が選択できる。省略した場合はプログラム上で指定された手法が選択される。
+
+物理パラメータと SCF の設定は [uhf.jl](../uhf.jl) の冒頭、射影・最適化・出力の設定は [simulation.jl](../simulation.jl) の冒頭で変更する。既定値は 50 サイト、半充填、OBC、$t=1,\ U=4$ の VAP 計算。[射影の計算ルーチン](../projection_kernels.jl) はこのディレクトリ内にあり、図の出力には Julia の `Plots` を使用する。
 
 ## 物理パラメータと UHF
 
@@ -20,7 +22,7 @@ julia --startup-file=no simulation.jl
 | `initial_mode` | `:manual` | `:manual` は交互磁化を持つ密度、`:load` は密度 CSV。 |
 | `initial_density_amplitude` | `0.2` | `:manual` の初期交互磁化の振幅を決める係数。0～0.5。 |
 | `flip_sites` | `nothing` | `:manual` で上下スピンの初期密度を入れ替える連続区間。例は `3:6`。反転後もスピン別電子数の合計を保つ区間を選ぶ。 |
-| `input_csv` | `inputs/density_checkpoint.csv` | `:load` の入力。既定値は `uhf.jl` の場所を基準とする。同梱の CSV は50サイト半充填の反強磁性解。ヘッダーは `site,n_up,n_down`。 |
+| `input_csv` | `nothing` | `:load` のときに指定する初期密度 CSV のパス。ヘッダーは `site,n_up,n_down`。相対パスはカレントディレクトリを基準とする。 |
 | `mixing` | `0.25` | 次の入力密度に混ぜる出力密度の割合。0 より大きく 1 以下。 |
 | `tol` | `1e-8` | SCF の密度残差の許容値。 |
 | `maxiter` | `10_000` | SCF の最大反復回数。 |
@@ -80,5 +82,5 @@ CSV は UTF-8 BOM 付き。SCF の未収束、VAP の反復上限、直線探索
 ## 検証コマンド
 
 ```powershell
-julia --startup-file=no tests/runtests.jl
+julia --startup-file=no test/runtests.jl
 ```
