@@ -18,3 +18,20 @@ $env:OPENBLAS_NUM_THREADS = '1'
 julia --startup-file=no --threads=1 simulation.jl VAP_OBC_lbfgs_check lbfgs
 julia --startup-file=no --threads=1 simulation.jl VAP_OBC_steepest_check steepest_descent
 ```
+
+## 実行時間の比較
+
+`benchmark.jl` は上記と同じ既定の50サイト OBC 条件で、UHF から最終射影の物理量までを計算する `simulate()` の経過時間を測る。図と CSV の出力時間は計測区間から外す。同じ Julia プロセスで両手法を1回ずつウォームアップし、計測時に JIT コンパイル時間がゼロであることを確認する。計測順を交互に入れ替え、各手法10回の中央値と最小・最大を出力する。
+
+```powershell
+julia --startup-file=no --threads=1 benchmark.jl
+```
+
+Windows、Julia 1.13.3、Julia と BLAS を各1スレッドに設定した場合の結果。計測20回の JIT コンパイル時間はすべて 0 秒だった。
+
+| 最適化手法 | 中央値 (秒) | 最小–最大 (秒) | 採択更新回数 |
+| --- | ---: | ---: | ---: |
+| 最急降下法 | 0.352 | 0.282–0.465 | 45 |
+| L-BFGS 法 | 0.100 | 0.095–0.209 | 9 |
+
+この条件では、L-BFGS 法の中央値は最急降下法の約28%で、約3.52倍速かった。
