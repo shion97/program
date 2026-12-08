@@ -11,9 +11,10 @@
 
 両法は収束条件を満たし、最終全エネルギーの差は $3.6\times10^{-15}t$。採択更新回数は L-BFGS 法で 80% 減った。各版の既定設定を使い、Armijo 直線探索の開始刻み幅は最急降下法が 0.1、L-BFGS 法が 1.0。L-BFGS 法の履歴は最大 10 組とした。
 
-最急降下法版はコミット `5479b87`。Julia 1.13.3 で比較した。各版の `spin_proj_VAP` フォルダで以下を実行すると、`outputs` 内の `report.txt` にエネルギーと収束情報が記録される。
+最急降下法の元の実装はコミット `5479b87`。Julia 1.13.3 で再計算した結果は `results_vault/VAP_OBC_L-BFGS` と `results_vault/VAP_OBC_saikyuukokahou` の `report.txt` にある。同じ計算を別名で保存するには `spin_proj_VAP` フォルダで以下を実行する。
 
 ```powershell
 $env:OPENBLAS_NUM_THREADS = '1'
-julia --startup-file=no --threads=1 simulation.jl
+julia --startup-file=no --threads=1 simulation.jl VAP_OBC_lbfgs_check lbfgs
+julia --startup-file=no --threads=1 simulation.jl VAP_OBC_steepest_check steepest_descent
 ```

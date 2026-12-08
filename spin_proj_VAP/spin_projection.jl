@@ -1,6 +1,6 @@
 using LinearAlgebra
 
-include(joinpath(@__DIR__, "..", "UHF_completed_spin_projection_PAV", "spin_projection.jl"))
+include("projection_kernels.jl")
 
 const ORTHOGONALITY_TOL = sqrt(eps(Float64))
 

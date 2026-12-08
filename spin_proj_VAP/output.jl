@@ -94,9 +94,14 @@ function save_vap_history_plots(directory, history)
     end
 end
 
-function save_results(root, result)
-    (; nsites, mode, boundary_condition) = result.config
-    directory = mktempdir(mkpath(root); prefix="$(mode)_$(boundary_condition)_", cleanup=false)
+function save_results(root, result; name)
+    (; nsites, boundary_condition) = result.config
+    !isempty(strip(name)) && name ∉ (".", "..") && !occursin(r"[\\/:]", name) ||
+        throw(ArgumentError("出力名には区切り文字を含まないフォルダ名を指定してください"))
+    directory = joinpath(root, name)
+    ispath(directory) && throw(ArgumentError("出力先が既に存在します: $directory"))
+    mkpath(root)
+    mkdir(directory)
     open(joinpath(directory, "report.txt"), "w") do io
         write_report(io, result)
     end

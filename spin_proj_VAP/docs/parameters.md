@@ -6,7 +6,7 @@
 julia --startup-file=no simulation.jl
 ```
 
-物理パラメータと SCF の設定は [uhf.jl](../uhf.jl) の冒頭、射影・最適化・出力の設定は [simulation.jl](../simulation.jl) の冒頭で変更する。既定値は 50 サイト、半充填、OBC、$t=1,\ U=4$ の VAP 計算。同じリポジトリにある [既存 PAV の計算ルーチン](../../UHF_completed_spin_projection_PAV/spin_projection.jl) と、UHF スクリプトが使用する Julia の `Plots` を利用する。
+物理パラメータと SCF の設定は [uhf.jl](../uhf.jl) の冒頭、射影・最適化・出力の設定は [simulation.jl](../simulation.jl) の冒頭で変更する。既定値は 50 サイト、半充填、OBC、$t=1,\ U=4$ の VAP 計算。[射影の計算ルーチン](../projection_kernels.jl) と初期密度 CSV はこのディレクトリ内にあり、図の出力には Julia の `Plots` を使用する。
 
 ## 物理パラメータと UHF
 
@@ -20,22 +20,12 @@ julia --startup-file=no simulation.jl
 | `initial_mode` | `:manual` | `:manual` は交互磁化を持つ密度、`:load` は密度 CSV。 |
 | `initial_density_amplitude` | `0.2` | `:manual` の初期交互磁化の振幅を決める係数。0～0.5。 |
 | `flip_sites` | `nothing` | `:manual` で上下スピンの初期密度を入れ替える連続区間。例は `3:6`。反転後もスピン別電子数の合計を保つ区間を選ぶ。 |
-| `input_csv` | `results_vault/反強磁性/density_checkpoint.csv` | `:load` の入力。ヘッダーは `site,n_up,n_down`。サイトの昇順で `L` 行。 |
+| `input_csv` | `inputs/density_checkpoint.csv` | `:load` の入力。既定値は `uhf.jl` の場所を基準とする。同梱の CSV は50サイト半充填の反強磁性解。ヘッダーは `site,n_up,n_down`。 |
 | `mixing` | `0.25` | 次の入力密度に混ぜる出力密度の割合。0 より大きく 1 以下。 |
 | `tol` | `1e-8` | SCF の密度残差の許容値。 |
 | `maxiter` | `10_000` | SCF の最大反復回数。 |
 
 指定の位相欠陥なし UHF 参照値は、$L=50,\ t=1,\ U=4,\ N_\uparrow=N_\downarrow=25$ のとき境界条件に応じて選ぶ。`DEFECT_FREE_ENERGIES` はこの比較用の定数。
-
-### `julia uhf.jl` 専用の出力設定
-
-| 項目 | 既定値 | 設定方法 |
-| --- | --- | --- |
-| `result_dir_name` | `"soliton_nothing"` | `results_vault` 内のサブフォルダ名。`nothing` の場合は `outputs`。 |
-| `output_csv`, `report_file` | `density_checkpoint.csv`, `uhf_results.txt` | 密度チェックポイントと計算レポートのファイル名。 |
-| `energy_plot_file`, `residual_plot_file`, `orbital_plot_file` | `scf_energy.png`, `scf_residual.png`, `final_orbital_energies.png` | SCF エネルギー、残差、軌道エネルギーの PNG ファイル名。 |
-| `initial_density_plot_file`, `final_density_plot_file`, `staggered_plot_file` | `initial_density_magnetization.png`, `final_density_magnetization.png`, `staggered_magnetization.png` | 初期・最終密度と交互磁化の PNG ファイル名。 |
-| `ELECTRON_DENSITY_LIMITS`, `LOCAL_MAGNETIZATION_LIMITS` | `(-0.001, 0.001)`, `(-1.5, 1.5)` | 密度・局所磁化プロットの縦軸範囲。 |
 
 ## スピン射影と VAP
 
@@ -44,11 +34,12 @@ julia --startup-file=no simulation.jl
 | `calculation_mode` | `:VAP` | `:UHF` は SCF、`:PAV` は初期軌道の射影、`:VAP` は射影エネルギーの変分最適化。 |
 | `projection_method` | `:linear_system` | `:linear_system` は連立一次方程式、`:quadrature` は Gauss–Legendre 求積。 |
 | `projection_points` | `:auto` | `:auto` で完全射影に必要な最小節点数。これ以上の整数も指定できる。 |
+| `vap_optimizer` | `:lbfgs` | `:lbfgs` は L-BFGS 法、`:steepest_descent` は最急降下法。コマンドラインでは `julia simulation.jl <name> steepest_descent` のように出力名の後に指定できる。 |
 | `initial_orbitals` | `:uhf` | `:uhf` は UHF 収束軌道、`:random` は乱数直交軌道、`:load_orbitals` は軌道 CSV。`:UHF` は常に SCF を実行する。 |
 | `orbital_input_dir` | `nothing` | `:load_orbitals` で読む `orbitals_up.csv`、`orbitals_down.csv` のあるフォルダ。各行列は $L\times L$ で、占有軌道を先頭列に並べる。 |
 | `random_seed` | `1234` | `:random` の乱数シード。 |
-| `output_root` | スクリプトと同じ場所の `outputs` | 計算ごとの出力フォルダを作る場所。 |
-| `VAP_SETTINGS.initial_step` | `1.0` | L-BFGS 方向に沿った Armijo 直線探索の開始刻み幅。 |
+| `output_root` | スクリプトと同じ場所の `results_vault` | `julia simulation.jl <name>` で指定した名前のフォルダに保存する。省略時は計算モードと境界条件から名前を付ける。同名のフォルダがあれば終了する。 |
+| `initial_step` | L-BFGS 法は `1.0`、最急降下法は `0.1` | 各手法の探索方向に沿った Armijo 直線探索の開始刻み幅。 |
 | `VAP_SETTINGS.min_step` | `1e-12` | 許容する最小の刻み幅。開始刻み幅以下の正数。 |
 | `VAP_SETTINGS.backtrack_factor` | `0.5` | 直線探索で刻み幅を縮める係数。0 と 1 の間。 |
 | `VAP_SETTINGS.armijo_constant` | `1e-4` | Armijo 条件で要求する減少量の係数。0 と 1 の間。 |

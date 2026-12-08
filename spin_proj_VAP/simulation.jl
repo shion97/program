@@ -1,6 +1,7 @@
 module SpinProjectionVAP
 
 using Random
+using Plots
 include("uhf.jl")
 include("spin_projection.jl")
 
@@ -8,10 +9,11 @@ include("spin_projection.jl")
 calculation_mode = :VAP                  # :UHF, :PAV, :VAP
 projection_method = :linear_system       # :linear_system, :quadrature
 projection_points = :auto                # :auto または整数
+vap_optimizer = :lbfgs                   # :lbfgs, :steepest_descent
 initial_orbitals = :uhf                  # :uhf, :random, :load_orbitals
 orbital_input_dir = nothing              # :load_orbitals の入力フォルダ
 random_seed = 1234
-output_root = joinpath(@__DIR__, "outputs")
+output_root = joinpath(@__DIR__, "results_vault")
 
 const VAP_SETTINGS = (
     initial_step=1.0,
@@ -23,6 +25,7 @@ const VAP_SETTINGS = (
     maxiter=10_000,
     memory=10,
 )
+const STEEPEST_DESCENT_SETTINGS = merge(VAP_SETTINGS, (; initial_step=0.1))
 
 const ENERGY_ROUNDOFF_ULPS = 8
 
@@ -55,13 +58,14 @@ function lbfgs_direction(gradient, corrections)
     return -direction
 end
 
-function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interaction, rule, settings)
+function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interaction, rule, optimizer, settings)
+    use_lbfgs = optimizer === :lbfgs
     memory = hasproperty(settings, :memory) ? settings.memory : VAP_SETTINGS.memory
     0 < settings.min_step <= settings.initial_step < Inf &&
         0 < settings.backtrack_factor < 1 && 0 < settings.armijo_constant < 1 &&
         0 < settings.gradient_tol < Inf && 0 < settings.energy_tol < Inf &&
         settings.maxiter isa Integer && settings.maxiter >= 1 &&
-        memory isa Integer && memory >= 1 ||
+        (!use_lbfgs || (memory isa Integer && memory >= 1)) ||
         throw(ArgumentError("VAP_SETTINGS の値を確認してください"))
 
     current = evaluate_projection(orbitals_up, orbitals_down, noccupied, hopping, interaction, rule; gradient=true)
@@ -84,9 +88,10 @@ function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interactio
         end
         iteration == settings.maxiter && break
 
-        direction = lbfgs_direction(gradient, corrections)
+        # 最急降下法の既定刻み幅は g に対して定義され、gradient は 2g。
+        direction = use_lbfgs ? lbfgs_direction(gradient, corrections) : -0.5 .* gradient
         slope_magnitude = -dot(gradient, direction)
-        if !(0 < slope_magnitude < Inf)
+        if use_lbfgs && !(0 < slope_magnitude < Inf)
             empty!(corrections)
             direction = -gradient
             slope_magnitude = sum(abs2, gradient)
@@ -108,12 +113,14 @@ function optimize_vap(orbitals_up, orbitals_down, noccupied, hopping, interactio
                              (trial_norm < current_norm || trial_norm < settings.gradient_tol)
             if armijo || near_precision
                 trial_gradient = 2 .* hcat(trial.gradient_up, trial.gradient_down)
-                # 共に回転する基底では測地線に沿う平行移動で接ベクトルの成分が変わらない。
-                gradient_change = trial_gradient - gradient
-                curvature = dot(displacement, gradient_change)
-                if 0 < curvature < Inf
-                    length(corrections) == memory && popfirst!(corrections)
-                    push!(corrections, (displacement, gradient_change, curvature))
+                if use_lbfgs
+                    # 共に回転する基底では測地線に沿う平行移動で接ベクトルの成分が変わらない。
+                    gradient_change = trial_gradient - gradient
+                    curvature = dot(displacement, gradient_change)
+                    if 0 < curvature < Inf
+                        length(corrections) == memory && popfirst!(corrections)
+                        push!(corrections, (displacement, gradient_change, curvature))
+                    end
                 end
                 push!(history, (iteration=iteration+1, energy=trial.energy, delta_energy=delta_energy,
                                 gradient_norm=trial_norm, step=step,
@@ -147,21 +154,23 @@ function simulate(; nsites::Integer=L, nup::Integer=N_up, ndown::Integer=N_down,
                   orbital_source=initial_orbitals, orbital_directory=orbital_input_dir, seed=random_seed,
                   density_mode=initial_mode, density_amplitude=initial_density_amplitude, density_csv=input_csv,
                   flipped_sites=flip_sites,
-                  uhf_mixing=mixing, uhf_tol=tol, uhf_maxiter=maxiter, vap_settings=VAP_SETTINGS)
+                  uhf_mixing=mixing, uhf_tol=tol, uhf_maxiter=maxiter, optimizer=vap_optimizer,
+                  vap_settings=optimizer === :steepest_descent ? STEEPEST_DESCENT_SETTINGS : VAP_SETTINGS)
     mode in (:UHF, :PAV, :VAP) || throw(ArgumentError("calculation_mode は :UHF、:PAV または :VAP にしてください"))
+    optimizer in (:lbfgs, :steepest_descent) || throw(ArgumentError("vap_optimizer は :lbfgs または :steepest_descent にしてください"))
     nsites >= 2 && 0 <= nup <= nsites && 0 <= ndown <= nsites && (mode === :UHF || nup == ndown) ||
         throw(ArgumentError("L ≥ 2、0 ≤ N_σ ≤ L にしてください。射影には N_up = N_down が必要です"))
     isfinite(hopping) && isfinite(interaction) || throw(ArgumentError("t と U には有限の実数を指定してください"))
     rule = mode === :UHF ? nothing : projection_rule(nsites, nup, method, points)
     config = (; nsites, nup, ndown, hopping, interaction, boundary_condition, mode, method, points,
               orbital_source, orbital_directory, seed, density_mode, density_amplitude, density_csv, flipped_sites,
-              uhf_mixing, uhf_tol, uhf_maxiter, vap_settings)
+              uhf_mixing, uhf_tol, uhf_maxiter, optimizer, vap_settings)
     uhf = nothing
     if mode === :UHF || orbital_source === :uhf
         up, down = initial_densities(nsites, nup, ndown; mode=density_mode,
                                      amplitude=density_amplitude, density_csv, flipped_sites)
         uhf = solve_uhf(up, down, nup, ndown; t=hopping, U=interaction, boundary=boundary_condition,
-                        mixing=uhf_mixing, tol=uhf_tol, maxiter=uhf_maxiter, verbose=false)
+                        mixing=uhf_mixing, tol=uhf_tol, maxiter=uhf_maxiter)
         orbitals_up, orbitals_down = uhf.orbitals_up, uhf.orbitals_down
         if mode === :UHF || !uhf.converged
             status = uhf.converged ? :converged : :uhf_not_converged
@@ -182,7 +191,7 @@ function simulate(; nsites::Integer=L, nup::Integer=N_up, ndown::Integer=N_down,
     initial_projection = history = nothing
     status = :converged
     if mode === :VAP
-        optimized = optimize_vap(orbitals_up, orbitals_down, nup, hopping_operator, interaction, rule, vap_settings)
+        optimized = optimize_vap(orbitals_up, orbitals_down, nup, hopping_operator, interaction, rule, optimizer, vap_settings)
         (; orbitals_up, orbitals_down, initial_projection, history, status) = optimized
     end
     projected = evaluate_projection(orbitals_up, orbitals_down, nup, hopping_operator, interaction, rule; observables=true)
@@ -191,9 +200,9 @@ end
 
 include("output.jl")
 
-function run_simulation()
-    result = simulate()
-    directory = save_results(output_root, result)
+function run_simulation(name="$(calculation_mode)_$(boundary)", optimizer=String(vap_optimizer))
+    result = simulate(; optimizer=Symbol(optimizer))
+    directory = save_results(output_root, result; name)
     write_report(stdout, result)
     println("\n出力先 ", directory)
     return result.status === :converged ? 0 : 1
@@ -202,5 +211,5 @@ end
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    exit(SpinProjectionVAP.run_simulation())
+    exit(SpinProjectionVAP.run_simulation(ARGS...))
 end

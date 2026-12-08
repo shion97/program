@@ -23,7 +23,7 @@ end
 @testset "UHF の境界条件と占有・非占有軌道" begin
     for (boundary, energy) in (("OBC", -2sqrt(2.0)), ("PBC", -4.0))
         result = solve_uhf(fill(1/3, 3), fill(1/3, 3), 1, 1;
-                           U=0.0, boundary, verbose=false)
+                           U=0.0, boundary)
         @test result.converged
         @test result.energy ≈ energy
         @test result.orbitals_up' * result.orbitals_up ≈ I
@@ -45,7 +45,10 @@ end
     @test result.initial_projection.intrinsic_spin_squared > 0
     @test result.projected.intrinsic_spin_squared > 0
     mktempdir() do root
-        path = SpinProjectionVAP.save_results(root, result)
+        path = SpinProjectionVAP.save_results(root, result; name="two_site")
+        @test path == joinpath(root, "two_site")
+        @test_throws ArgumentError SpinProjectionVAP.save_results(root, result; name="two_site")
+        @test_throws ArgumentError SpinProjectionVAP.save_results(root, result; name="../escape")
         png_signature = UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
         for filename in ("energy_history.png", "gradient_history.png", "step_history.png",
                          "intrinsic_magnetization.png", "staggered_magnetization.png", "spin_correlation.png")
@@ -58,7 +61,7 @@ end
     params = (; nsites=2, nup=1, ndown=1)
     result = simulate(; params..., mode=:PAV, orbital_source=:random, seed=12)
     mktempdir() do root
-        path = SpinProjectionVAP.save_results(root, result)
+        path = SpinProjectionVAP.save_results(root, result; name="two_site")
         @test read(joinpath(path, "sites.csv"))[1:3] == UInt8[0xef, 0xbb, 0xbf]
         @test occursin("status = :converged", read(joinpath(path, "report.txt"), String))
         @test length(readlines(joinpath(path, "projection_weights.csv"))) == 2
@@ -131,11 +134,12 @@ end
 end
 
 @testset "50 サイト OBC の VAP は最急降下法より少ない更新で同じエネルギーに収束する" begin
-    # 最急降下法版 (5479b87) の既定条件での収束値と採択更新回数。
     reference_energy = -23.707256908519014
-    steepest_descent_iterations = 45
-    settings = merge(SpinProjectionVAP.VAP_SETTINGS, (; maxiter=steepest_descent_iterations-1))
-    result = simulate(; vap_settings=settings)
-    @test result.status === :converged
-    @test result.projected.energy ≈ reference_energy atol=settings.energy_tol rtol=0
+    steepest = simulate(; optimizer=:steepest_descent)
+    lbfgs = simulate()
+    @test steepest.status === lbfgs.status === :converged
+    @test steepest.history[end].iteration == 45
+    @test lbfgs.history[end].iteration == 9
+    @test steepest.projected.energy ≈ reference_energy atol=steepest.config.vap_settings.energy_tol rtol=0
+    @test lbfgs.projected.energy ≈ steepest.projected.energy atol=lbfgs.config.vap_settings.energy_tol rtol=0
 end
