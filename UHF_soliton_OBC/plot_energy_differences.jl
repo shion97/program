@@ -1,6 +1,8 @@
 using Plots
 using LaTeXStrings
 
+const FIRST_RESULT_FOLDERS = ("soliton_5-46", "soliton_9-42")
+
 function read_energy_differences(report_path)
     report = read(report_path, String)
     differences = map(("delta_E", "delta_E_kin", "delta_E_int")) do field
@@ -22,7 +24,10 @@ function plot_energy_differences(vault_directory=joinpath(@__DIR__, "results_vau
     for (directory, _, filenames) in walkdir(vault_directory)
         "uhf_results.txt" in filenames && push!(report_paths, joinpath(directory, "uhf_results.txt"))
     end
-    sort!(report_paths; by=path -> replace(relpath(path, vault_directory), '\\' => '/'))
+    sort!(report_paths; by=path -> begin
+        relative_path = replace(relpath(path, vault_directory), '\\' => '/')
+        return (dirname(relative_path) ∉ FIRST_RESULT_FOLDERS, relative_path)
+    end)
     labels = String[]
     results = NTuple{3,Float64}[]
     for report_path in report_paths
