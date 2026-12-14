@@ -15,7 +15,33 @@ function write_energies(io, label, result)
     println(io, "E_int = ", result.E_int)
 end
 
+function write_comparison_row(io, stage, state, state_spin_squared)
+    println(io, join((stage, state.energy, state.E_kin, state.E_int, state_spin_squared), ','))
+end
+
+function write_stage_comparison(io, result)
+    (; nsites, nup, ndown, hopping, interaction, boundary_condition, mode) = result.config
+    (; uhf, initial_projection, initial_basis, projected, rule) = result
+    println(io, "\n[Stage comparison]")
+    println(io, "stage,energy,E_kin,E_int,spin_squared")
+    if uhf !== nothing
+        @views spin = spin_squared(uhf.orbitals_up[:, 1:nup], uhf.orbitals_down[:, 1:ndown])
+        write_comparison_row(io, "UHF", uhf, spin)
+    end
+    if initial_projection !== nothing
+        hopping_operator = uhf === nothing ? hopping_matrix(nsites, hopping, boundary_condition) : uhf.hopping
+        initial_state = evaluate_projection(initial_basis.orbitals_up, initial_basis.orbitals_down,
+                                            nup, hopping_operator, interaction, rule; observables=true)
+        label = uhf === nothing ? "Initial projection" : "PAV"
+        write_comparison_row(io, label, initial_projection, sum(initial_state.spin_correlation))
+    end
+    if projected !== nothing
+        write_comparison_row(io, mode, projected, sum(projected.spin_correlation))
+    end
+end
+
 function write_report(io, result)
+    weight_name = result.config.projection === :half ? :even_spin_weight : :singlet_weight
     for (name, value) in pairs(result.config)
         println(io, name, " = ", repr(value))
     end
@@ -37,7 +63,7 @@ function write_report(io, result)
     if result.initial_projection !== nothing
         label = result.uhf === nothing ? "Initial projection" : "PAV"
         write_energies(io, label, result.initial_projection)
-        println(io, "singlet_weight = ", result.initial_projection.singlet_weight)
+        println(io, weight_name, " = ", getproperty(result.initial_projection, weight_name))
         println(io, "intrinsic_spin_squared = ", result.initial_projection.intrinsic_spin_squared)
         if result.uhf !== nothing
             println(io, "delta_E_projection = ", result.initial_projection.energy - result.uhf.energy)
@@ -48,8 +74,9 @@ function write_report(io, result)
         write_energies(io, result.config.mode, projected)
         println(io, "projection_points = ", length(result.rule.nodes))
         println(io, "S_max = ", result.rule.max_spin)
-        println(io, "singlet_weight = ", projected.singlet_weight)
-        println(io, "log_singlet_weight = ", projected.log_singlet_weight)
+        log_weight_name = Symbol("log_", weight_name)
+        println(io, weight_name, " = ", getproperty(projected, weight_name))
+        println(io, log_weight_name, " = ", getproperty(projected, log_weight_name))
         println(io, "spin_squared = ", sum(projected.spin_correlation))
         println(io, "intrinsic_spin_squared = ", projected.intrinsic_spin_squared)
         if result.history !== nothing
@@ -60,6 +87,14 @@ function write_report(io, result)
             println(io, "delta_E_projection = ", projected.energy - result.uhf.energy)
         end
     end
+    println(io, "\n[Run metadata]")
+    for (name, value) in pairs(result.run_metadata)
+        println(io, name, " = ", value)
+    end
+    for (filename, bytes) in result.inputs
+        println(io, "inputs/", filename, ".sha256 = ", bytes2hex(sha256(bytes)))
+    end
+    write_stage_comparison(io, result)
 end
 
 function distance_correlations(correlation, boundary)
@@ -104,6 +139,12 @@ function save_results(root, result; name)
     mkdir(directory)
     open(joinpath(directory, "report.txt"), "w") do io
         write_report(io, result)
+    end
+    if !isempty(result.inputs)
+        input_directory = mkdir(joinpath(directory, "inputs"))
+        for (filename, bytes) in result.inputs
+            write(joinpath(input_directory, filename), bytes)
+        end
     end
     if result.uhf !== nothing
         uhf = result.uhf

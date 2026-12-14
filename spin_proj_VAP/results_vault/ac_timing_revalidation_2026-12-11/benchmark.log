@@ -1,0 +1,5 @@
+Julia 1.13.3 | Julia threads 1 | BLAS threads 1
+znver2 | NT
+steepest_descent: 0.360023 s (0.240458–0.444736 s), 45 updates, E = -23.707256908519014
+lbfgs: 0.097132 s (0.091138–0.144351 s), 9 updates, E = -23.707256908519017
+Speedup: 3.707×

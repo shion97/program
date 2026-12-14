@@ -1,0 +1,5 @@
+﻿"Run","Started","Finished","WallSeconds","Julia","Options","Benchmark"
+"01_direct","2026-12-11T13:32:33.5874879+09:00","2026-12-11T13:33:00.0576300+09:00","26.4701421","~/.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe","--startup-file=no --threads=1","benchmarks/benchmark_half_projection.jl"
+"02_rtk_proxy","2026-12-11T13:33:00.0811286+09:00","2026-12-11T13:33:27.1237676+09:00","27.042639","~/.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe","--startup-file=no --threads=1","benchmarks/benchmark_half_projection.jl"
+"03_rtk_proxy","2026-12-11T13:33:27.1480478+09:00","2026-12-11T13:33:56.1335106+09:00","28.9854628","~/.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe","--startup-file=no --threads=1","benchmarks/benchmark_half_projection.jl"
+"04_direct","2026-12-11T13:33:56.1536551+09:00","2026-12-11T13:34:26.0050065+09:00","29.8513514","~/.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe","--startup-file=no --threads=1","benchmarks/benchmark_half_projection.jl"
