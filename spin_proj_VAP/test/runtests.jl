@@ -1,6 +1,9 @@
 using LinearAlgebra
 using Random
+using SHA
 using Test
+
+include("benchmark_power.jl")
 
 include(joinpath(@__DIR__, "..", "simulation.jl"))
 using .SpinProjectionVAP: solve_uhf, DEFECT_FREE_ENERGIES, project_singlet, simulate
@@ -17,6 +20,43 @@ using .SpinProjectionVAP: solve_uhf, DEFECT_FREE_ENERGIES, project_singlet, simu
         @test result.charge ≈ [5/3, 1/3]
         @test result.double_occupancy ≈ [2/3, 0]
         @test result.spin_correlation ≈ [1/4 -1/4; -1/4 1/4]
+    end
+end
+
+@testset "半スピン射影は重なりゼロでも二サイトの一重項を得る" begin
+    mktempdir() do directory
+        write(joinpath(directory, "orbitals_up.csv"), "orbital_1,orbital_2\n1,0\n0,1\n")
+        write(joinpath(directory, "orbitals_down.csv"), "orbital_1,orbital_2\n0,1\n1,0\n")
+        params = (; nsites=2, nup=1, ndown=1, projection=:half,
+                   orbital_source=:load_orbitals, orbital_directory=directory)
+        result = simulate(; params..., mode=:PAV)
+        @test result.rule.beta ≈ [0, π]
+        @test result.rule.weights == [0.5, 0.5]
+        @test result.projected.even_spin_weight ≈ 0.5
+        @test result.projected.energy ≈ 0 atol=1e-12
+        @test result.projected.charge ≈ [1, 1]
+        @test result.projected.spin_correlation ≈ [0.75 -0.75; -0.75 0.75]
+        for optimizer in (:lbfgs, :steepest_descent)
+            optimized = simulate(; params..., mode=:VAP, optimizer)
+            @test optimized.status === :converged
+            @test optimized.projected.energy ≈ (4 - sqrt(4^2 + 16))/2 atol=1e-12
+        end
+    end
+end
+
+@testset "半スピン射影は四サイトの S=2 成分を保つ" begin
+    mktempdir() do directory
+        header = ("orbital_1", "orbital_2", "orbital_3", "orbital_4")
+        orbitals = Matrix{Float64}(I, 4, 4)
+        SpinProjectionVAP.write_csv(joinpath(directory, "orbitals_up.csv"), header, eachrow(orbitals))
+        SpinProjectionVAP.write_csv(joinpath(directory, "orbitals_down.csv"), header, eachrow(orbitals[:, [3, 4, 1, 2]]))
+        params = (; nsites=4, nup=2, ndown=2, mode=:PAV, orbital_source=:load_orbitals, orbital_directory=directory)
+        half = simulate(; params..., projection=:half, points=3)
+        full = simulate(; params...)
+        @test length(half.rule.beta) == 2
+        @test sum(half.projected.spin_correlation) ≈ 2
+        @test sum(full.projected.spin_correlation) ≈ 0 atol=1e-12
+        @test_throws ArgumentError simulate(; params..., projection=:unknown)
     end
 end
 
@@ -47,6 +87,16 @@ end
     mktempdir() do root
         path = SpinProjectionVAP.save_results(root, result; name="two_site")
         @test path == joinpath(root, "two_site")
+        report = read(joinpath(path, "report.txt"), String)
+        comparison = split(report, "[Stage comparison]\n")[end]
+        rows = split.(filter(line -> occursin(r"^(UHF|PAV|VAP),", line), split(comparison, '\n')), ',')
+        @test first.(rows) == ["UHF", "PAV", "VAP"]
+        if length(rows) == 3
+            @test parse.(Float64, rows[1][2:end]) ≈ [-0.5, -1.0, 0.5, 0.75] atol=1e-7
+            @test parse.(Float64, rows[2][2:end]) ≈ [-0.8, -1.6, 0.8, 0] atol=1e-7
+            @test parse(Float64, rows[3][2]) ≈ (4 - sqrt(4^2 + 16))/2 atol=1e-12
+            @test abs(parse(Float64, rows[3][5])) < 1e-12
+        end
         @test_throws ArgumentError SpinProjectionVAP.save_results(root, result; name="two_site")
         @test_throws ArgumentError SpinProjectionVAP.save_results(root, result; name="../escape")
         png_signature = UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -57,17 +107,53 @@ end
     end
 end
 
+@testset "比較表に実行した段階だけを記録する" begin
+    conditions = (; nsites=2, nup=1, ndown=1)
+    mktempdir() do directory
+        cases = (
+            ("uhf", simulate(; conditions..., ndown=0, mode=:UHF, interaction=0.0),
+             r"\nUHF,[^\n]+,0\.75\s*\z"),
+            ("failed_scf", simulate(; conditions..., mode=:VAP, uhf_maxiter=1),
+             r"\nUHF,[^\n]+\s*\z"),
+            ("random", simulate(; conditions..., mode=:VAP, orbital_source=:random, seed=12),
+             r"\nInitial projection,[^\n]+\nVAP,[^\n]+\s*\z"),
+        )
+        for (name, result, expected) in cases
+            path = SpinProjectionVAP.save_results(directory, result; name)
+            comparison = split(read(joinpath(path, "report.txt"), String), "[Stage comparison]\n")[end]
+            @test occursin(expected, comparison)
+            @test count(==('\n'), strip(comparison)) == (name == "random" ? 2 : 1)
+        end
+    end
+end
+
 @testset "保存した軌道から射影結果を再現する" begin
     params = (; nsites=2, nup=1, ndown=1)
     result = simulate(; params..., mode=:PAV, orbital_source=:random, seed=12)
     mktempdir() do root
         path = SpinProjectionVAP.save_results(root, result; name="two_site")
         @test read(joinpath(path, "sites.csv"))[1:3] == UInt8[0xef, 0xbb, 0xbf]
-        @test occursin("status = :converged", read(joinpath(path, "report.txt"), String))
+        report = read(joinpath(path, "report.txt"), String)
+        @test occursin("status = :converged", report)
+        @test occursin(r"(?m)^started_at_utc = \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$", report)
+        @test occursin(r"(?m)^source_sha256 = [0-9a-f]{64}$", report)
+        @test occursin("julia_version = $VERSION\n", report)
+        @test occursin("julia_threads = $(Threads.nthreads())\n", report)
+        @test occursin("blas_threads = $(BLAS.get_num_threads())\n", report)
+        @test !ispath(joinpath(path, "inputs"))
+        @test occursin(r"\[Stage comparison\]\nstage,energy,E_kin,E_int,spin_squared\nPAV,[^\n]+\s*\z", report)
         @test length(readlines(joinpath(path, "projection_weights.csv"))) == 2
         resumed = simulate(; params..., mode=:PAV, orbital_source=:load_orbitals, orbital_directory=path)
         @test resumed.projected.energy ≈ result.projected.energy
         @test resumed.projected.spin_correlation ≈ result.projected.spin_correlation
+        saved = SpinProjectionVAP.save_results(root, resumed; name="resumed")
+        saved_report = read(joinpath(saved, "report.txt"), String)
+        for filename in ("orbitals_up.csv", "orbitals_down.csv")
+            input = read(joinpath(path, filename))
+            @test isfile(joinpath(saved, "inputs", filename))
+            @test read(joinpath(saved, "inputs", filename)) == input
+            @test occursin("inputs/$filename.sha256 = $(bytes2hex(sha256(input)))", saved_report)
+        end
     end
 end
 
@@ -86,10 +172,16 @@ end
     @test_throws ArgumentError("density_csv に初期密度 CSV のパスを指定してください") simulate(; params...)
     mktempdir() do directory
         checkpoint = joinpath(directory, "density.csv")
-        write(checkpoint, "site,n_up,n_down\n1,0.5,0.5\n2,0.5,0.5\n")
+        input = "site,n_up,n_down\r\n1,0.5,0.5\r\n2,0.5,0.5\r\n"
+        write(checkpoint, input)
         result = simulate(; params..., density_csv=checkpoint)
         @test result.status === :converged
         @test result.uhf.energy ≈ -2.0
+        write(checkpoint, "changed after calculation")
+        saved = SpinProjectionVAP.save_results(directory, result; name="density_input")
+        @test read(joinpath(saved, "inputs", "density.csv"), String) == input
+        @test occursin("inputs/density.csv.sha256 = $(bytes2hex(sha256(input)))",
+                       read(joinpath(saved, "report.txt"), String))
     end
 end
 

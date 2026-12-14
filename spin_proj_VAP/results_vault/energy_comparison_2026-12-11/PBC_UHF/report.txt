@@ -1,0 +1,45 @@
+nsites = 50
+nup = 25
+ndown = 25
+hopping = 1.0
+interaction = 4.0
+boundary_condition = "PBC"
+mode = :UHF
+projection = :full
+method = :linear_system
+points = 13
+orbital_source = :uhf
+orbital_directory = nothing
+seed = 1234
+density_mode = :manual
+density_amplitude = 0.2
+density_csv = nothing
+flipped_sites = nothing
+uhf_mixing = 0.25
+uhf_tol = 1.0e-8
+uhf_maxiter = 10000
+optimizer = :lbfgs
+vap_settings = (initial_step = 1.0, min_step = 1.0e-12, backtrack_factor = 0.5, armijo_constant = 0.0001, gradient_tol = 1.0e-8, energy_tol = 1.0e-10, maxiter = 10000, memory = 10)
+status = :converged
+
+[UHF]
+energy = -23.45526199454771
+E_kin = -43.88999203084567
+E_int = 20.43473003629796
+iterations = 100
+density_residual = 3.2146330042337468e-9
+reference_energy = -23.45526199454771
+delta_E = 0.0
+delta_E_kin = 0.0
+delta_E_int = 0.0
+
+[Run metadata]
+started_at_utc = 2026-12-11T03:52:10.653Z
+source_sha256 = c7a593d304c9a4126aff721f69ccebe205a61b547e518f52ad5d00b7ecb136c6
+julia_version = 1.13.3
+julia_threads = 1
+blas_threads = 1
+
+[Stage comparison]
+stage,energy,E_kin,E_int,spin_squared
+UHF,-23.45526199454771,-43.88999203084567,20.43473003629796,15.239445338730734

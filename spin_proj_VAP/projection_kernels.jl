@@ -36,7 +36,7 @@ function charge_kernel(rho, norm_kernel)
     return norm_kernel .* (diagonal[1:nsites] .+ diagonal[nsites+1:end])
 end
 
-function spin_correlation_kernel(rho, norm_kernel)
+function spin_correlation_kernel(rho, norm_kernel; contact_scale=1)
     nsites = size(rho, 1) ÷ 2
     density_blocks = reshape(rho, nsites, 2, nsites, 2)
     local_blocks = [view(density_blocks, site, :, site, :) for site in 1:nsites]
@@ -48,7 +48,7 @@ function spin_correlation_kernel(rho, norm_kernel)
         direct = 2 * tr(local_blocks[site_i] * local_blocks[site_j]) -
                  local_traces[site_i] * local_traces[site_j]
         exchange = tr(block_ij * block_ji) - 2 * tr(block_ij) * tr(block_ji)
-        contact = site_i == site_j ? 3 * local_traces[site_i] : zero(eltype(rho))
+        contact = site_i == site_j ? 3 * contact_scale * local_traces[site_i] : zero(eltype(rho))
         correlations[site_i, site_j] = norm_kernel * (direct + exchange + contact) / 4
     end
     return correlations
@@ -62,6 +62,7 @@ function gauss_legendre(order::Integer)
 end
 
 function spin_squared(C_up, C_down)
-    size(C_up) == size(C_down) || throw(ArgumentError("N_up = N_down の占有軌道を指定してください"))
-    return size(C_up, 2) - sum(abs2, C_up' * C_down)
+    nup, ndown = size(C_up, 2), size(C_down, 2)
+    spin_z = (nup - ndown) / 2
+    return spin_z^2 + (nup + ndown) / 2 - sum(abs2, C_up' * C_down)
 end

@@ -1,0 +1,7 @@
+Julia 1.13.3 | Julia threads 1 | BLAS threads 1 | NT | AMD Ryzen 7 5700U with Radeon Graphics         
+Maximum absolute weight difference: 1.360e-15
+boundary,method,median_us,min_us,max_us,batches,calls_per_batch,jit_ms
+OBC,linear_system,18.057,17.442,22.054,10,1000,0
+OBC,quadrature,15.466,14.859,43.265,10,1000,0
+PBC,linear_system,17.998,17.342,25.192,10,1000,0
+PBC,quadrature,15.200,14.774,15.818,10,1000,0

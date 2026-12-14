@@ -39,8 +39,8 @@ function validate_density(up, down, L, N_up, N_down)
     isapprox(sum(down), N_down; atol=1e-8, rtol=0) || error("sum(n_down)=$(sum(down)), 指定N_down=$N_down")
 end
 
-function load_density(path, L)
-    raw = readdlm(path, ',', Float64; skipstart=1)
+function load_density(source, L)
+    raw = readdlm(source, ',', Float64; skipstart=1)
     size(raw) == (L, 3) || error("CSVは\$L行、3列(site,n_up,n_down)にしてください")
     all(Int.(raw[:, 1]) .== collect(1:L)) || error("CSVのsite列は1からLの順にしてください")
     return Vector{Float64}(raw[:, 2]), Vector{Float64}(raw[:, 3])
@@ -51,7 +51,9 @@ function initial_densities(nsites, nup, ndown; mode, amplitude, density_csv, fli
         flipped_sites === nothing || throw(ArgumentError("flip_sites は :manual で指定してください"))
         density_csv isa AbstractString && !isempty(strip(density_csv)) ||
             throw(ArgumentError("density_csv に初期密度 CSV のパスを指定してください"))
-        return load_density(abspath(density_csv), nsites)
+        input = read(abspath(density_csv))
+        up, down = load_density(IOBuffer(input), nsites)
+        return up, down, input
     end
     mode == :manual || throw(ArgumentError("initial_mode は :manual または :load にしてください"))
     0 <= amplitude <= 0.5 || throw(ArgumentError("initial_density_amplitude は 0～0.5 にしてください"))
@@ -67,7 +69,7 @@ function initial_densities(nsites, nup, ndown; mode, amplitude, density_csv, fli
             throw(ArgumentError("flip_sites には 1～L の範囲内の連続区間を指定してください"))
         up[flipped_sites], down[flipped_sites] = down[flipped_sites], up[flipped_sites]
     end
-    return up, down
+    return up, down, nothing
 end
 
 function site_density(vectors, N_occ)

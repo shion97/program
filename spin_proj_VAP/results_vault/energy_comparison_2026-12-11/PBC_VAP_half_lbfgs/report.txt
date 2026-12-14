@@ -1,0 +1,69 @@
+nsites = 50
+nup = 25
+ndown = 25
+hopping = 1.0
+interaction = 4.0
+boundary_condition = "PBC"
+mode = :VAP
+projection = :half
+method = :linear_system
+points = 13
+orbital_source = :uhf
+orbital_directory = nothing
+seed = 1234
+density_mode = :manual
+density_amplitude = 0.2
+density_csv = nothing
+flipped_sites = nothing
+uhf_mixing = 0.25
+uhf_tol = 1.0e-8
+uhf_maxiter = 10000
+optimizer = :lbfgs
+vap_settings = (initial_step = 1.0, min_step = 1.0e-12, backtrack_factor = 0.5, armijo_constant = 0.0001, gradient_tol = 1.0e-8, energy_tol = 1.0e-10, maxiter = 10000, memory = 10)
+status = :converged
+
+[UHF]
+energy = -23.45526199454771
+E_kin = -43.88999203084567
+E_int = 20.43473003629796
+iterations = 100
+density_residual = 3.2146330042337468e-9
+reference_energy = -23.45526199454771
+delta_E = 0.0
+delta_E_kin = 0.0
+delta_E_int = 0.0
+
+[PAV]
+energy = -23.455261994547758
+E_kin = -43.88999203084577
+E_int = 20.43473003629801
+even_spin_weight = 0.5000000000000009
+intrinsic_spin_squared = 15.239445338730734
+delta_E_projection = -4.973799150320701e-14
+
+[VAP]
+energy = -23.455261994547744
+E_kin = -43.88999175977636
+E_int = 20.434729765228614
+projection_points = 2
+S_max = 25
+even_spin_weight = 0.5000000000000009
+log_even_spin_weight = -0.6931471805599435
+spin_squared = 15.239445463790616
+intrinsic_spin_squared = 15.239445463791254
+iterations = 2
+gradient_norm = 2.498631726589696e-9
+delta_E_optimization = 1.4210854715202004e-14
+
+[Run metadata]
+started_at_utc = 2026-12-11T03:52:12.614Z
+source_sha256 = c7a593d304c9a4126aff721f69ccebe205a61b547e518f52ad5d00b7ecb136c6
+julia_version = 1.13.3
+julia_threads = 1
+blas_threads = 1
+
+[Stage comparison]
+stage,energy,E_kin,E_int,spin_squared
+UHF,-23.45526199454771,-43.88999203084567,20.43473003629796,15.239445338730734
+PAV,-23.455261994547758,-43.88999203084577,20.43473003629801,15.239445338730071
+VAP,-23.455261994547744,-43.88999175977636,20.434729765228614,15.239445463790616

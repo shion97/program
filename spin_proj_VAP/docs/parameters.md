@@ -3,10 +3,12 @@
 このフォルダをカレントディレクトリにして実行する。
 
 ```powershell
-julia --startup-file=no simulation.jl <dir_name> <algorithm>
+julia --startup-file=no simulation.jl <dir_name> <algorithm> <projection>
 ```
 
 `<dir_name>`は生成物の保存先のディレクトリ名。省略すると`VAP_OBC`のように決定される。`<algorithm>`は勾配計算に用いる最適化手法であり、現在は`steepest_descent`(最急降下法)、もしくは`lbfgs`(L-BFGS)が選択できる。省略した場合はプログラム上で指定された手法が選択される。
+
+第3引数には完全スピン射影の `full` または半スピン射影の `half` を指定する。半スピン射影の実行例は `julia --startup-file=no simulation.jl VAP_OBC_half lbfgs half`。省略時は `projection_type` の設定を使う。`simulate` からは `projection=:half` で指定できる。
 
 物理パラメータと SCF の設定は [uhf.jl](../uhf.jl) の冒頭、射影・最適化・出力の設定は [simulation.jl](../simulation.jl) の冒頭で変更する。既定値は 50 サイト、半充填、OBC、$t=1,\ U=4$ の VAP 計算。[射影の計算ルーチン](../projection_kernels.jl) はこのディレクトリ内にあり、図の出力には Julia の `Plots` を使用する。
 
@@ -34,8 +36,9 @@ julia --startup-file=no simulation.jl <dir_name> <algorithm>
 | 項目 | 既定値 | 設定方法 |
 | --- | --- | --- |
 | `calculation_mode` | `:VAP` | `:UHF` は SCF、`:PAV` は初期軌道の射影、`:VAP` は射影エネルギーの変分最適化。 |
-| `projection_method` | `:linear_system` | `:linear_system` は連立一次方程式、`:quadrature` は Gauss–Legendre 求積。 |
-| `projection_points` | `:auto` | `:auto` で完全射影に必要な最小節点数。これ以上の整数も指定できる。 |
+| `projection_type` | `:full` | `:full` は一重項への完全スピン射影。`:half` は β = 0, π を等重みで使う偶数スピン成分への半スピン射影。 |
+| `projection_method` | `:linear_system` | 完全スピン射影の係数計算手法。`:linear_system` は連立一次方程式、`:quadrature` は Gauss–Legendre 求積。 |
+| `projection_points` | `:auto` | `:auto` で完全射影に必要な最小節点数。これ以上の整数も指定できる。半スピン射影では方式と節点数の設定にかかわらず等重みの 2 点を使う。 |
 | `vap_optimizer` | `:lbfgs` | `:lbfgs` は L-BFGS 法、`:steepest_descent` は最急降下法。コマンドラインでは `julia simulation.jl <name> steepest_descent` のように出力名の後に指定できる。 |
 | `initial_orbitals` | `:uhf` | `:uhf` は UHF 収束軌道、`:random` は乱数直交軌道、`:load_orbitals` は軌道 CSV。`:UHF` は常に SCF を実行する。 |
 | `orbital_input_dir` | `nothing` | `:load_orbitals` で読む `orbitals_up.csv`、`orbitals_down.csv` のあるフォルダ。各行列は $L\times L$ で、占有軌道を先頭列に並べる。 |
@@ -54,8 +57,9 @@ julia --startup-file=no simulation.jl <dir_name> <algorithm>
 
 | ファイル | 内容 |
 | --- | --- |
-| `report.txt` | 設定、収束状態、UHF・PAV・VAP のうち実行した段階の全・運動・相互作用エネルギー。射影があれば節点数、一重項成分の重み、生成行列式と射影後の $\langle S^2\rangle$ も記録。 |
-| `projection_weights.csv` | 節点 $x_k$、回転角 $\beta_k$、一重項射影の重み $w_k$。 |
+| `report.txt` | 設定、収束状態、実行した段階の比較表、実行情報。比較表には全・運動・相互作用エネルギーと各段階の状態の $\langle S^2\rangle$ を記録する。UHF を経由しない VAP の初期射影は `Initial projection`。実行情報には UTC の開始日時、ソースの SHA-256 識別子、Julia の版、Julia と BLAS のスレッド数を記録する。射影の既存診断値は各段階の節で読める。 |
+| `inputs/density.csv`、`inputs/orbitals_up.csv`、`inputs/orbitals_down.csv` | 外部入力を使用した場合に、読み込んだファイルの内容を保存する。各ファイルの SHA-256 は `report.txt` に記録する。 |
+| `projection_weights.csv` | 節点 $x_k$、回転角 $\beta_k$、射影係数 $w_k$。 |
 | `scf_history.csv` | SCF を実行した場合の反復番号、全エネルギー、密度残差。 |
 | `vap_history.csv` | VAP を実行した場合の全エネルギー、前ステップからの差、勾配ノルム、採択刻み幅、規格直交誤差。反復番号 0 は初期状態を表す。 |
 | `sites.csv` | 最終状態のサイトごとの全電子密度、二重占有率、生成行列式での全電子密度と局所磁化。 |
@@ -78,6 +82,23 @@ CSV は UTF-8 BOM 付き。SCF の未収束、VAP の反復上限、直線探索
 | サイト対ごとのスピン相関行列の CSV | ファイルには距離別平均を保存する。全行列は `simulate().projected.spin_correlation` で参照できる。 |
 | 各軌道の固有値一覧と全反復の軌道途中経過 | 固有値は UHF の診断値。再開用に最終軌道を保存する。 |
 | 独立した実行ログ、射影後の局所磁化専用ファイル | 収束情報はレポートと反復履歴に集約する。一重項の局所磁化はゼロ。 |
+
+## 実行時間ベンチマーク
+
+Windows で AC アダプターを接続し、プロジェクトルートから `julia --startup-file=no --threads=1 benchmarks/<スクリプト名>` を実行する。開始時と各計測の前後に `GetSystemPowerStatus` で AC 接続を確認する。未接続や状態不明の場合は中止し、計測直後に切断を検出した試行は結果に含めない。電源確認は計測区間外に置く。試行前後の確認の間に切断と再接続が完了すると、その切断は検出できない。
+
+| スクリプト | 比較する条件 | 計測区間と用途 |
+| --- | --- | --- |
+| `benchmark.jl` | 最急降下法と L-BFGS 法 | OBC・13節点完全射影の `simulate()` 全体。最適化手法だけを比べる短い計測。 |
+| `benchmark_integration.jl` | 統合前と統合後の履歴上のコミット | OBC・PBC で `simulate()` 全体と `optimize_vap()` 単体。実装の統合による差を調べる。 |
+| `benchmark_projection.jl` | 連立一次方程式法と Gauss–Legendre 求積法 | 現在の実装で OBC・PBC の `simulate()` 全体と `optimize_vap()` 単体。係数計算手法を切り替えたときの差を調べる。 |
+| `benchmark_projection_rule.jl` | 完全射影の係数計算手法2種 | `projection_rule()` のバッチだけを測る。OBC・PBC と表記する2組には同じ引数を使い、独立試行として扱う。 |
+| `benchmark_half_projection.jl` | 半射影2節点と完全射影13節点 | `projection_rule()` 単体と OBC・PBC の `optimize_vap()` 単体。実行時は新規の出力ディレクトリを引数に渡す。 |
+| `diagnose_half_projection_timing.jl` | AC 接続下の既定状態、高性能設定、EcoQoS、CPU 負荷競合 | 係数生成と OBC の VAP について、経過時間・プロセスの CPU 時間・GC 時間を記録する。実行時は新規の出力ディレクトリを引数に渡す。 |
+
+`benchmark.jl` の計算全体は `benchmark_projection.jl` の一部の条件と重なるため、`simulate()` の計測処理を共用する。完全射影の係数生成は `benchmark_projection_rule.jl` と `benchmark_half_projection.jl` の両方に含まれ、1,000回の呼び出しと第1係数の加算を行うバッチを共用する。過去の `benchmark_projection_rule.jl` は加算を行わずに計測していた。診断スクリプトは同じ係数生成バッチと半射影ベンチマークの VAP 計測処理を使い、時間の内訳を追加する。
+
+`reproduce_energy_comparison.jl` はエネルギーの再現・照合用で、実行時間の計測を行わない。
 
 ## 検証コマンド
 
