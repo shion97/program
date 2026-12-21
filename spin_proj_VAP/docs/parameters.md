@@ -37,7 +37,7 @@ julia --startup-file=no simulation.jl <dir_name> <algorithm> <projection>
 | --- | --- | --- |
 | `calculation_mode` | `:VAP` | `:UHF` は SCF、`:PAV` は初期軌道の射影、`:VAP` は射影エネルギーの変分最適化。 |
 | `projection_type` | `:full` | `:full` は一重項への完全スピン射影。`:half` は β = 0, π を等重みで使う偶数スピン成分への半スピン射影。 |
-| `projection_method` | `:linear_system` | 完全スピン射影の係数計算手法。`:linear_system` は連立一次方程式、`:quadrature` は Gauss–Legendre 求積。 |
+| `projection_method` | `:linear_system` | 完全スピン射影の係数計算手法。`:linear_system` は連立一次方程式、`:quadrature` は Gauss–Legendre 求積。前者は Jacobi 行列の固有値のみを節点に使い、後者は Golub–Welsch 法で節点と重みを同時に求める。 |
 | `projection_points` | `:auto` | `:auto` で完全射影に必要な最小節点数。これ以上の整数も指定できる。半スピン射影では方式と節点数の設定にかかわらず等重みの 2 点を使う。 |
 | `vap_optimizer` | `:lbfgs` | `:lbfgs` は L-BFGS 法、`:steepest_descent` は最急降下法。コマンドラインでは `julia simulation.jl <name> steepest_descent` のように出力名の後に指定できる。 |
 | `initial_orbitals` | `:uhf` | `:uhf` は UHF 収束軌道、`:random` は乱数直交軌道、`:load_orbitals` は軌道 CSV。`:UHF` は常に SCF を実行する。 |
@@ -92,11 +92,11 @@ Windows で AC アダプターを接続し、プロジェクトルートから `
 | `benchmark.jl` | 最急降下法と L-BFGS 法 | OBC・13節点完全射影の `simulate()` 全体。最適化手法だけを比べる短い計測。 |
 | `benchmark_integration.jl` | 統合前と統合後の履歴上のコミット | OBC・PBC で `simulate()` 全体と `optimize_vap()` 単体。実装の統合による差を調べる。 |
 | `benchmark_projection.jl` | 連立一次方程式法と Gauss–Legendre 求積法 | 現在の実装で OBC・PBC の `simulate()` 全体と `optimize_vap()` 単体。係数計算手法を切り替えたときの差を調べる。 |
-| `benchmark_projection_rule.jl` | 完全射影の係数計算手法2種 | `projection_rule()` のバッチだけを測る。OBC・PBC と表記する2組には同じ引数を使い、独立試行として扱う。 |
+| `benchmark_projection_rule.jl` | 完全・半射影の各2設定 | 節点・重み・回転角を含む `projection_rule()` 全体を1,000回ずつ10バッチ測る。半射影は両設定とも固定2点。 |
 | `benchmark_half_projection.jl` | 半射影2節点と完全射影13節点 | `projection_rule()` 単体と OBC・PBC の `optimize_vap()` 単体。実行時は新規の出力ディレクトリを引数に渡す。 |
 | `diagnose_half_projection_timing.jl` | AC 接続下の既定状態、高性能設定、EcoQoS、CPU 負荷競合 | 係数生成と OBC の VAP について、経過時間・プロセスの CPU 時間・GC 時間を記録する。実行時は新規の出力ディレクトリを引数に渡す。 |
 
-`benchmark.jl` の計算全体は `benchmark_projection.jl` の一部の条件と重なるため、`simulate()` の計測処理を共用する。完全射影の係数生成は `benchmark_projection_rule.jl` と `benchmark_half_projection.jl` の両方に含まれ、1,000回の呼び出しと第1係数の加算を行うバッチを共用する。過去の `benchmark_projection_rule.jl` は加算を行わずに計測していた。診断スクリプトは同じ係数生成バッチと半射影ベンチマークの VAP 計測処理を使い、時間の内訳を追加する。
+`benchmark.jl` の計算全体は `benchmark_projection.jl` の一部の条件と重なるため、`simulate()` の計測処理を共用する。`benchmark_half_projection.jl` は節点生成と角度変換を含む射影規則全体を測る。診断スクリプトは同じ係数生成バッチと半射影ベンチマークの VAP 計測処理を使い、時間の内訳を追加する。
 
 `reproduce_energy_comparison.jl` はエネルギーの再現・照合用で、実行時間の計測を行わない。
 

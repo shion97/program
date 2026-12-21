@@ -54,10 +54,16 @@ function spin_correlation_kernel(rho, norm_kernel; contact_scale=1)
     return correlations
 end
 
-function gauss_legendre(order::Integer)
+function legendre_jacobi_matrix(order::Integer)
     order >= 1 || throw(ArgumentError("積分点数は1以上にしてください"))
     off_diagonal = [index / sqrt(4.0 * index^2 - 1) for index in 1:order-1]
-    decomposition = eigen(SymTridiagonal(zeros(order), off_diagonal))
+    return SymTridiagonal(zeros(order), off_diagonal)
+end
+
+gauss_legendre_nodes(order) = eigvals(legendre_jacobi_matrix(order))
+
+function gauss_legendre(order::Integer)
+    decomposition = eigen(legendre_jacobi_matrix(order))
     return decomposition.values, 2 .* abs2.(decomposition.vectors[1, :])
 end
 

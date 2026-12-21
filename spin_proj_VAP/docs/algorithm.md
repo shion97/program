@@ -12,12 +12,12 @@
 
 $M=0$ のブラとケットでは Euler 角の $z$ 軸回転が消える。残る回転は $R_y(\beta)=e^{-i\beta S^y}$ であり、$x=\cos\beta$ を用いると一重項射影の核は $(1/2)\int_{-1}^{1} dx$ で積分できる。
 
-最大スピンは $S_{\max}=\min(N_\uparrow,L-N_\uparrow)$ なので、核は $x$ の高々 $S_{\max}$ 次の多項式になる。$2r-1\ge S_{\max}$ を満たす最小の節点数は $r=\lceil(S_{\max}+1)/2\rceil$。節点 $x_k$ は Golub–Welsch 法で求めた $P_r(x)$ の零点とする。
+最大スピンは $S_{\max}=\min(N_\uparrow,L-N_\uparrow)$ なので、核は $x$ の高々 $S_{\max}$ 次の多項式になる。$2r-1\ge S_{\max}$ を満たす最小の節点数は $r=\lceil(S_{\max}+1)/2\rceil$。節点 $x_k$ は Jacobi 行列の固有値に等しい $P_r(x)$ の零点とする。
 
 | `projection_method` | 一重項射影の重み $w_k$ |
 | --- | --- |
-| `:linear_system` | 三項間漸化式で $G_{kS}=P_S(x_k)$ を $S=0,\ldots,r-1$ について生成し、$G^\mathsf{T}w=e_0$ を解く。Gauss–Legendre 節点ではこの重みで高次の項も消える。 |
-| `:quadrature` | Jacobi 行列の正規化固有ベクトルの第 1 成分の二乗を使う。通常の Gauss–Legendre 重みの半分に相当する。 |
+| `:linear_system` | Jacobi 行列の固有値のみを求め、三項間漸化式で $G_{kS}=P_S(x_k)$ を $S=0,\ldots,r-1$ について生成し、$G^\mathsf{T}w=e_0$ を解く。Gauss–Legendre 節点ではこの重みで高次の項も消える。 |
+| `:quadrature` | Golub–Welsch 法で Jacobi 行列の固有値と固有ベクトルを同時に求め、正規化固有ベクトルの第 1 成分の二乗を使う。通常の Gauss–Legendre 重みの半分に相当する。 |
 
 同じ節点に対して両手法は丸め誤差の範囲で一致する。射影係数は VAP の反復前に一度だけ生成する。
 
