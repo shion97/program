@@ -15,33 +15,18 @@ function write_energies(io, label, result)
     println(io, "E_int = ", result.E_int)
 end
 
-function write_comparison_row(io, stage, state, state_spin_squared)
-    println(io, join((stage, state.energy, state.E_kin, state.E_int, state_spin_squared), ','))
-end
-
 function write_stage_comparison(io, result)
-    (; nsites, nup, ndown, hopping, interaction, boundary_condition, mode) = result.config
-    (; uhf, initial_projection, initial_basis, projected, rule) = result
     println(io, "\n[Stage comparison]")
-    println(io, "stage,energy,E_kin,E_int,spin_squared")
-    if uhf !== nothing
-        @views spin = spin_squared(uhf.orbitals_up[:, 1:nup], uhf.orbitals_down[:, 1:ndown])
-        write_comparison_row(io, "UHF", uhf, spin)
-    end
-    if initial_projection !== nothing
-        hopping_operator = uhf === nothing ? hopping_matrix(nsites, hopping, boundary_condition) : uhf.hopping
-        initial_state = evaluate_projection(initial_basis.orbitals_up, initial_basis.orbitals_down,
-                                            nup, hopping_operator, interaction, rule; observables=true)
-        label = uhf === nothing ? "Initial projection" : "PAV"
-        write_comparison_row(io, label, initial_projection, sum(initial_state.spin_correlation))
-    end
-    if projected !== nothing
-        write_comparison_row(io, mode, projected, sum(projected.spin_correlation))
+    println(io, "stage,energy,E_kin,E_int,weight")
+    initial_label = result.uhf === nothing ? "Initial projection" : "PAV"
+    for (label, state) in (("UHF", result.uhf), (initial_label, result.initial_projection),
+                           (result.config.mode, result.projected))
+        state === nothing && continue
+        println(io, join((label, state.energy, state.E_kin, state.E_int, get(state, :weight, "")), ','))
     end
 end
 
 function write_report(io, result)
-    weight_name = result.config.projection === :half ? :even_spin_weight : :singlet_weight
     for (name, value) in pairs(result.config)
         println(io, name, " = ", repr(value))
     end
@@ -63,8 +48,7 @@ function write_report(io, result)
     if result.initial_projection !== nothing
         label = result.uhf === nothing ? "Initial projection" : "PAV"
         write_energies(io, label, result.initial_projection)
-        println(io, weight_name, " = ", getproperty(result.initial_projection, weight_name))
-        println(io, "intrinsic_spin_squared = ", result.initial_projection.intrinsic_spin_squared)
+        println(io, "weight = ", result.initial_projection.weight)
         if result.uhf !== nothing
             println(io, "delta_E_projection = ", result.initial_projection.energy - result.uhf.energy)
         end
@@ -72,13 +56,8 @@ function write_report(io, result)
     if result.projected !== nothing
         projected = result.projected
         write_energies(io, result.config.mode, projected)
-        println(io, "projection_points = ", length(result.rule.nodes))
-        println(io, "S_max = ", result.rule.max_spin)
-        log_weight_name = Symbol("log_", weight_name)
-        println(io, weight_name, " = ", getproperty(projected, weight_name))
-        println(io, log_weight_name, " = ", getproperty(projected, log_weight_name))
+        println(io, "weight = ", projected.weight)
         println(io, "spin_squared = ", sum(projected.spin_correlation))
-        println(io, "intrinsic_spin_squared = ", projected.intrinsic_spin_squared)
         if result.history !== nothing
             println(io, "iterations = ", result.history[end].iteration)
             println(io, "gradient_norm = ", result.history[end].gradient_norm)
@@ -95,16 +74,6 @@ function write_report(io, result)
         println(io, "inputs/", filename, ".sha256 = ", bytes2hex(sha256(bytes)))
     end
     write_stage_comparison(io, result)
-end
-
-function distance_correlations(correlation, boundary)
-    nsites = size(correlation, 1)
-    if boundary == "PBC"
-        return [sum(correlation[site, mod1(site+distance, nsites)] for site in 1:nsites) / nsites
-                for distance in 0:nsites÷2]
-    end
-    return [sum(correlation[site, site+distance] for site in 1:nsites-distance) / (nsites-distance)
-            for distance in 0:nsites-1]
 end
 
 function save_series_plot(directory, filename, x, y; xlabel, ylabel, yscale=:identity)
@@ -130,7 +99,7 @@ function save_vap_history_plots(directory, history)
 end
 
 function save_results(root, result; name)
-    (; nsites, boundary_condition) = result.config
+    nsites = result.config.nsites
     !isempty(strip(name)) && name ∉ (".", "..") && !occursin(r"[\\/:]", name) ||
         throw(ArgumentError("出力名には区切り文字を含まないフォルダ名を指定してください"))
     directory = joinpath(root, name)
@@ -163,12 +132,13 @@ function save_results(root, result; name)
     else
         projected = result.projected
         magnetization = projected.intrinsic_magnetization
-        rule = result.rule
-        write_csv(joinpath(directory, "projection_weights.csv"), ("x", "beta", "weight"),
-                  zip(rule.nodes, rule.beta, rule.weights))
+        shifts = 0:nsites-1
+        coefficients = translation_coefficient.(result.config.momentum, shifts, nsites)
+        write_csv(joinpath(directory, "projection_weights.csv"), ("shift", "real", "imag"),
+                  zip(shifts, real.(coefficients), imag.(coefficients)))
         rows = zip(sites, projected.charge, projected.double_occupancy,
                    projected.intrinsic_charge, projected.intrinsic_magnetization)
-        correlations = distance_correlations(projected.spin_correlation, boundary_condition)
+        correlations = projected.spin_correlation[1, 1:nsites÷2+1]
         distances = 0:length(correlations)-1
         write_csv(joinpath(directory, "spin_correlation.csv"), ("distance", "spin_correlation"),
                   zip(distances, correlations))

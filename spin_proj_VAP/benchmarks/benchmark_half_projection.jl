@@ -65,20 +65,21 @@ function collect_observables(directory, cases, references)
                    for update in references[(projection, boundary, optimizer)].history))
 end
 
-function benchmark_half_projection(directory)
-    require_ac_power()
-    BLAS.set_num_threads(1)
-    @assert Threads.nthreads() == 1
-    @assert !ispath(directory) "出力先が既に存在します"
-    println("Julia ", VERSION, " | Julia threads ", Threads.nthreads(), " | BLAS threads ",
-            BLAS.get_num_threads(), " | ", Sys.KERNEL, " | ", first(Sys.cpu_info()).model)
-
+function benchmark_rule_batches()
     rule_cases = [(projection, method) for projection in PROJECTIONS for method in RULE_METHODS]
     rules = Dict(case => measure_rule_batch(Sim.projection_rule, case...).value for case in rule_cases)
     half = rules[(:half, :linear_system)].rule
     @assert half == rules[(:half, :quadrature)].rule
     @assert half == Sim.projection_rule(CONDITIONS.nsites, CONDITIONS.nup, :linear_system, :auto; projection=:half)
     @assert half.nodes == [1, -1] && half.beta == [0.0, Float64(π)] && half.weights == [0.5, 0.5]
+    linear = rules[(:full, :linear_system)].rule
+    quadrature = rules[(:full, :quadrature)].rule
+    @assert length(linear.nodes) == length(quadrature.nodes) == CONDITIONS.points
+    for field in (:nodes, :weights)
+        difference = maximum(abs, getproperty(linear, field) - getproperty(quadrature, field))
+        @assert difference <= CONDITIONS.points * eps(Float64)
+        println("Maximum absolute difference in ", field, ": ", difference)
+    end
     rule_rows = []
     for trial in 1:TRIALS
         for case in (isodd(trial) ? rule_cases : reverse(rule_cases))
@@ -87,6 +88,18 @@ function benchmark_half_projection(directory)
             push!(rule_rows, (case..., trial, CALLS_PER_BATCH, 1e6 * sample.time / CALLS_PER_BATCH, sample.compile_time))
         end
     end
+    return rule_rows
+end
+
+function benchmark_half_projection(directory)
+    require_ac_power()
+    BLAS.set_num_threads(1)
+    @assert Threads.nthreads() == 1
+    @assert !ispath(directory) "出力先が既に存在します"
+    println("Julia ", VERSION, " | Julia threads ", Threads.nthreads(), " | BLAS threads ",
+            BLAS.get_num_threads(), " | ", Sys.KERNEL, " | ", first(Sys.cpu_info()).model)
+
+    rule_rows = benchmark_rule_batches()
     println("projection_rule complete")
 
     cases = [(projection, boundary, optimizer)

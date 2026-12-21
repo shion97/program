@@ -16,10 +16,9 @@ function projection_rule(nsites, noccupied, method, points; projection=:full)
     order = points === :auto ? min_points : points
     order isa Integer && order >= min_points ||
         throw(ArgumentError("完全スピン射影には $min_points 点以上の整数を指定してください"))
-    nodes, quadrature_weights = gauss_legendre(order)
-    weights = quadrature_weights ./ 2
     if method === :linear_system
-        polynomials = ones(length(nodes), length(nodes))
+        nodes = gauss_legendre_nodes(order)
+        polynomials = ones(order, order)
         if order > 1
             polynomials[:, 2] .= nodes
         end
@@ -30,6 +29,9 @@ function projection_rule(nsites, noccupied, method, points; projection=:full)
         singlet = zeros(order)
         singlet[1] = 1
         weights = polynomials' \ singlet
+    else
+        nodes, quadrature_weights = gauss_legendre(order)
+        weights = quadrature_weights ./ 2
     end
     all(weight -> isfinite(weight) && weight > 0, weights) ||
         error("射影の重みが有限の正数として得られません")

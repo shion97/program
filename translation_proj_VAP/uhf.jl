@@ -4,12 +4,12 @@ using DelimitedFiles
 # =============== 計算設定（ここを編集） ===============
 
 # パラメータ
-L = 50                # サイト数
+L = 4                 # サイト数
 t = 1.0                # ホッピング積分
 U = 4.0               # オンサイト相互作用
-N_up = 25             # 0 <= N_up <= L
-N_down = 25           # 0 <= N_down <= L
-boundary = "OBC"      # "PBC": 周期的境界条件、"OBC": 開放境界条件
+N_up = L ÷ 2             # 0 <= N_up <= L
+N_down = L ÷ 2           # 0 <= N_down <= L
+boundary = "PBC"      # "PBC": 周期的境界条件、"OBC": 開放境界条件
 
 # ファイルの扱い
 initial_mode = :manual  # :manual か :load を選ぶ
